@@ -73,3 +73,27 @@ test('applyFx without basis reports loading / error and no numbers', () => {
   applyFx(krOnly, {}, { ready: true });
   assert.strictEqual(krOnly.totals.fxStatus, 'none');
 });
+
+test('total return including FX per position and for the whole account', () => {
+  const snap = { usdKrw: 1450, totals: { pnlKrw: 300000, costKrw: 1000 * 1450 + 400 * 1450 + 90000 }, positions: [
+    { symbol: 'NVDA', currency: 'USD', value: 1200, cost: 1000, pnlKrw: 290000, returnRate: 0.2 },
+    { symbol: 'TSLA', currency: 'USD', value: 400, cost: 400, pnlKrw: 0, returnRate: 0 },
+    { symbol: '005930', currency: 'KRW', value: 100000, cost: 90000, pnlKrw: 10000, returnRate: 0.1111 },
+  ] };
+  applyFx(snap, { NVDA: { avgFx: 1350 } }, { ready: true });
+  const [n, t, k] = snap.positions;
+  assert.strictEqual(n.totalPnlKrw, 390000);                 // 주가 290,000 + 환차 100,000
+  assert.strictEqual(+n.totalRate.toFixed(4), +(390000 / 1350000).toFixed(4)); // 원가 = 1000 × 1350
+  assert.strictEqual(n.totalFxIncluded, true);
+  assert.strictEqual(t.totalPnlKrw, 0); assert.strictEqual(t.totalFxIncluded, false); // 매입 환율 모름 → 주가만
+  assert.strictEqual(k.totalPnlKrw, 10000); assert.strictEqual(k.totalRate, 0.1111);
+  assert.strictEqual(snap.totals.totalPnlKrw, 400000);
+  assert.strictEqual(+snap.totals.totalRate.toFixed(6), +(400000 / (snap.totals.costKrw - 100000)).toFixed(6));
+});
+
+test('total return falls back to stock-only while FX is loading', () => {
+  const snap = { usdKrw: 1450, totals: { pnlKrw: 5, costKrw: 100 }, positions: [{ symbol: 'A', currency: 'USD', value: 2, cost: 1, pnlKrw: 1450, returnRate: 1 }] };
+  applyFx(snap, null, { ready: false });
+  assert.strictEqual(snap.positions[0].totalPnlKrw, 1450); assert.strictEqual(snap.positions[0].totalFxIncluded, false);
+  assert.strictEqual(snap.totals.totalPnlKrw, 5); assert.strictEqual(snap.totals.totalRate, 0.05);
+});

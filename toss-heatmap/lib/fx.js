@@ -30,8 +30,36 @@ function fxBasis(transactions, fxNow) {
   return out;
 }
 
+// 총 수익률(환율 포함) = 주가 손익 + 환차손익을, 산 때 원화로 낸 돈으로 나눈 값이에요.
+// 매입 환율을 모르는 종목은 주가 손익만 써요(totalFxIncluded=false).
+function addTotals(snap) {
+  const T = snap.totals || (snap.totals = {});
+  for (const p of snap.positions || []) {
+    const fxOk = p.currency === 'USD' && p.fxGainKrw != null && p.fxBuy && p.cost;
+    if (fxOk) {
+      p.totalPnlKrw = (p.pnlKrw != null ? p.pnlKrw : Math.round((p.value - p.cost) * snap.usdKrw)) + p.fxGainKrw;
+      p.totalRate = p.totalPnlKrw / (p.cost * p.fxBuy);
+      p.totalFxIncluded = true;
+    } else {
+      p.totalPnlKrw = p.pnlKrw != null ? p.pnlKrw : null;
+      p.totalRate = p.returnRate != null ? p.returnRate : null;
+      p.totalFxIncluded = false;
+    }
+  }
+  const fx = T.fxGainKrw || 0;
+  T.totalPnlKrw = T.pnlKrw != null ? T.pnlKrw + fx : null;
+  const base = T.costKrw != null ? T.costKrw - fx : null;
+  T.totalRate = T.totalPnlKrw != null && base ? T.totalPnlKrw / base : null;
+  return snap;
+}
+
 // state: { ready, error } — 거래내역을 아직 불러오는 중인지, 실패했는지
 function applyFx(snap, basis, state = {}) {
+  fxPart(snap, basis, state);
+  return addTotals(snap);
+}
+
+function fxPart(snap, basis, state) {
   const fxNow = snap.usdKrw;
   const usd = (snap.positions || []).filter((p) => p.currency === 'USD');
   const T = snap.totals || (snap.totals = {});
@@ -58,4 +86,4 @@ function applyFx(snap, basis, state = {}) {
   return snap;
 }
 
-module.exports = { fxBasis, applyFx };
+module.exports = { fxBasis, applyFx, addTotals };
